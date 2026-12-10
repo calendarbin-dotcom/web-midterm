@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>海浪波動與黃色蝴蝶魚 - 滾動敘事網頁</title>
+    <!-- 引入 Tailwind CSS 與 Google Fonts 思源宋體/黑體以呈現優雅排版 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        /* =========================================
+           單頁固定舞台 + 滾動軸時間軸驅動架構
+           ========================================= */
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            background-color: #27A7B5; /* 中間主舞台背景色：青綠背景層 2 */
+            font-family: 'Noto Sans TC', sans-serif;
+            overflow-x: hidden;
+        }
+
+        /* 滾動軌道：提供 420vh 的垂直滾動距離驅動時間軸 */
+        .scroll-track {
+            position: relative;
+            width: 100%;
+            height: 420vh;
+        }
+
+        /* 固定舞台：使用 fixed 確保在任何視窗與預覽器內都能穩固貼合 */
+        .sticky-stage {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #27A7B5;
+        }
+
+        /* SVG 滿版設定 */
+        .ocean-svg {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            z-index: 1;
+        }
+
+        /* =========================================
+           海浪上下滑開與持續波動動畫
+           使用 CSS 變數 --slide-y 控制滾動滑開位移，與內部波動動畫分離互不干擾
+           ========================================= */
+        .wave-slide-wrapper {
+            transform: translateY(var(--slide-y, 0px));
+            will-change: transform;
+        }
+
+        .wave-layer {
+            transform-origin: center center;
+            will-change: transform;
+        }
+
+        .wave-float-a { animation: waveFloat1 6.5s ease-in-out infinite alternate; }
+        .wave-float-b { animation: waveFloat2 8.0s ease-in-out infinite alternate -1.5s; }
+        .wave-float-c { animation: waveFloat1 7.2s ease-in-out infinite alternate -2.8s; }
+        .wave-float-d { animation: waveFloat2 8.8s ease-in-out infinite alternate -0.9s; }
+
+        @keyframes waveFloat1 {
+            0% { transform: scaleX(1.04) translate(0px, -8px); }
+            50% { transform: scaleX(1.06) translate(-14px, 6px); }
+            100% { transform: scaleX(1.04) translate(12px, -6px); }
+        }
+
+        @keyframes waveFloat2 {
+            0% { transform: scaleX(1.04) translate(10px, 8px); }
+            50% { transform: scaleX(1.06) translate(0px, -10px); }
+            100% { transform: scaleX(1.04) translate(-12px, 8px); }
+        }
+
+        /* =========================================
+           SVG 泡泡樣式與浮現上升動畫
+           ========================================= */
+        .bubble-group {
+            will-change: transform, opacity;
+            animation: bubbleRise var(--duration, 10s) ease-in-out infinite;
+            animation-delay: var(--delay, 0s);
+            opacity: 0;
+        }
+
+        .bubble-circle {
+            fill: rgba(255, 255, 255, var(--fill-opacity, 0.25));
+            stroke: rgba(255, 255, 255, var(--stroke-opacity, 0.55));
+            stroke-width: 1.5;
+        }
+
+        .bubble-highlight {
+            fill: rgba(255, 255, 255, 0.72);
+        }
+
+        @keyframes bubbleRise {
+            0% { transform: translate(0px, 0px) scale(0.7); opacity: 0; }
+            15% { opacity: 1; }
+            35% { transform: translate(var(--sway-1, 18px), -320px) scale(0.95); }
+            70% { transform: translate(var(--sway-2, -22px), -740px) scale(1.05); opacity: 0.9; }
+            100% { transform: translate(var(--sway-3, 12px), -1180px) scale(1.1); opacity: 0; }
+        }
+
+        /* =========================================
+           黃色蝴蝶魚圖層與自然游動呼吸動畫
+           ========================================= */
+        .fish-stage-container {
+            position: absolute;
+            z-index: 10;
+            pointer-events: none;
+            will-change: transform, opacity;
+            opacity: 0;
+        }
+
+        .fish-swim-motion {
+            animation: fishHover 4.5s ease-in-out infinite alternate;
+            transform-origin: center center;
+        }
+
+        @keyframes fishHover {
+            0% { transform: translateY(-8px) rotate(-1.5deg); }
+            50% { transform: translateY(6px) rotate(1deg); }
+            100% { transform: translateY(-4px) rotate(-0.5deg); }
+        }
+
+        /* =========================================
+           文案與標題排版樣式
+           ========================================= */
+        .story-title {
+            font-family: 'Noto Serif TC', serif;
+            font-weight: 900;
+            letter-spacing: 0.08em;
+            text-shadow: 0 4px 18px rgba(10, 65, 80, 0.35);
+        }
+
+        .story-card {
+            will-change: transform, opacity;
+            opacity: 0;
+        }
+
+        .story-text {
+            text-shadow: 0 2px 10px rgba(8, 52, 65, 0.45);
+            line-height: 1.95;
+        }
+
+        /* 初始向下滾動提示指示器 */
+        .scroll-cue {
+            animation: cueBounce 2s infinite;
+        }
+        @keyframes cueBounce {
+            0%, 100% { transform: translate(-50%, 0); }
+            50% { transform: translate(-50%, 10px); }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 滾動時間軸軌道 -->
+    <div class="scroll-track" id="scroll-track">
+        <!-- 單頁固定舞台 -->
+        <main class="sticky-stage" id="sticky-stage">
+
+            <!-- 1. 多層次海洋波浪與泡泡 SVG 舞台（保留原始雙 SVG 路徑補間與配色） -->
+            <svg id="ocean-scene" class="ocean-svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <style type="text/css">
+                        .w-st0 { fill: #89CFE7; }
+                        .w-st1 { fill: #1B2C73; }
+                        .w-st2 { fill: #27A7B5; }
+                        .w-st3 { fill: #146AB3; }
+                        .w-st4 { fill: #247ABE; }
+                        .w-st5 { fill: #59BDAF; }
+                        .w-st6 { fill: #BFE3EA; }
+                        .w-st7 { fill: #053D95; }
+                    </style>
+                </defs>
+
+                <!-- 中央主舞台底色：青綠背景層 2 (#27A7B5)，當上下浪層滑開後露出此海域 -->
+                <rect id="waveb2-center" width="1920" height="1080" class="w-st2" />
+
+                <!-- 上半部浪層群組（滾動時向上滑開，保留薄荷綠藍浪緣在畫面頂部） -->
+                <g id="top-waves-group" class="wave-slide-wrapper">
+                    <!-- 淺藍背景層 1（向上延伸避免滑動時頂部露空） -->
+                    <rect id="waveb1" x="-80" y="-320" width="2080" height="661" class="w-st0" />
+
+                    <!-- 波浪 02（薄荷綠藍波浪，包含路徑循環補間 + 水平微幅波動） -->
+                    <path id="wave02" class="w-st5 wave-layer wave-float-b" d="M537.84,349.72c-200.07,0-407.81,24.92-537.84,44.05c0-40.46,0-81.08,0-109.82c423.35,23.71,1006.77-49.45,1400.36-85.48c171.58-15.71,315.54-19.05,427.28-17.33C1897,181,1920,181,1920,181s0,175.48,0,260.87C1290.56,450.13,1022.73,349.72,537.84,349.72z">
+                        <animate attributeName="d" dur="6s" repeatCount="indefinite" calcMode="spline" keyTimes="0; 0.5; 1" keySplines="0.45 0.05 0.55 0.95; 0.45 0.05 0.55 0.95"
+                                 values="M537.84,349.72c-200.07,0-407.81,24.92-537.84,44.05c0-40.46,0-81.08,0-109.82c423.35,23.71,1006.77-49.45,1400.36-85.48c171.58-15.71,315.54-19.05,427.28-17.33C1897,181,1920,181,1920,181s0,175.48,0,260.87C1290.56,450.13,1022.73,349.72,537.84,349.72z;
+                                         M535.58,399.51c-200.07,0-389.96,2.63-535.58-5.74c0-40.46,0-81.08,0-109.82c409.45-103.22,900.57-104.63,1292.37-52.62c221.4,29.39,332.15,25.64,535.27,25.89c69.37-0.14,92.37-0.14,92.37-0.14s0,99.39,0,184.79C1282.38,357.99,1020.47,399.51,535.58,399.51z;
+                                         M537.84,349.72c-200.07,0-407.81,24.92-537.84,44.05c0-40.46,0-81.08,0-109.82c423.35,23.71,1006.77-49.45,1400.36-85.48c171.58-15.71,315.54-19.05,427.28-17.33C1897,181,1920,181,1920,181s0,175.48,0,260.87C1290.56,450.13,1022.73,349.72,537.84,349.72z" />
+                    </path>
+
+                    <!-- 波浪 01（頂部淺藍浪花） -->
+                    <path id="wave01" class="w-st6 wave-layer wave-float-a" d="M0,40C0,7.45,0,0,0,0s950.08,0,960,0h0h0c0.01,0,0.02,0,0.02,0C969.93,0,1920,0.28,1920,0.28l0,65.16c0,0-366,61.56-839.28,75.95C806.46,149.72,446.67,114.45,0,40z">
+                        <animate attributeName="d" dur="5.2s" repeatCount="indefinite" calcMode="spline" keyTimes="0; 0.5; 1" keySplines="0.45 0.05 0.55 0.95; 0.45 0.05 0.55 0.95"
+                                 values="M0,40C0,7.45,0,0,0,0s950.08,0,960,0h0h0c0.01,0,0.02,0,0.02,0C969.93,0,1920,0.28,1920,0.28l0,65.16c0,0-366,61.56-839.28,75.95C806.46,149.72,446.67,114.45,0,40z;
+                                         M0,40C0,7.45,0,0,0,0s950.08,0,960,0h0h0c0.01,0,0.02,0,0.02,0C969.93,0,1920,0.28,1920,0.28l0,65.16c0,0-370.88,2.25-844.16,16.64C801.58,90.42,446.67,114.45,0,40z;
+                                         M0,40C0,7.45,0,0,0,0s950.08,0,960,0h0h0c0.01,0,0.02,0,0.02,0C969.93,0,1920,0.28,1920,0.28l0,65.16c0,0-366,61.56-839.28,75.95C806.46,149.72,446.67,114.45,0,40z" />
+                    </path>
+                </g>
+
+                <!-- 中景泡泡圖層：位於上下海浪層之間，營造水中縱深感 -->
+                <g id="bubbles-layer"></g>
+
+                <!-- 下半部浪層群組（滾動時向下滑開，保留深藍浪層在畫面底部） -->
+                <g id="bottom-waves-group" class="wave-slide-wrapper">
+                    <!-- 中藍背景層 3 -->
+                    <polygon id="waveb3" class="w-st3" points="2000,810 -80,810 -80,602 2000,602" />
+                    <!-- 深藍背景層 4（向下延伸避免滑動時底部露空） -->
+                    <rect id="waveb4" x="-80" y="810" width="2080" height="580" class="w-st1" />
+
+                    <!-- 波浪 03（海洋中藍波浪） -->
+                    <path id="wave03" class="w-st4 wave-layer wave-float-c" d="M542.91,689.34C329.18,691.88,126.17,682.21,0,673c0-25.15,0-89.55,0-104c994.62-141.83,1920,24,1920,24v50c0,0-9-2-17.35-0.51C1428.44,620.41,990.03,684.05,542.91,689.34z">
+                        <animate attributeName="d" dur="7s" repeatCount="indefinite" calcMode="spline" keyTimes="0; 0.5; 1" keySplines="0.45 0.05 0.55 0.95; 0.45 0.05 0.55 0.95"
+                                 values="M542.91,689.34C329.18,691.88,126.17,682.21,0,673c0-25.15,0-89.55,0-104c994.62-141.83,1920,24,1920,24v50c0,0-9-2-17.35-0.51C1428.44,620.41,990.03,684.05,542.91,689.34z;
+                                         M548.72,683.91C334.99,686.45,103.05,661.76,0,673c0-25.15,0-89.55,0-104c994.62-141.83,1920,24,1920,24v90.83c10.2,1.79-65.45-27.16-116.28-33.11C1318.12,597.77,995.84,678.62,548.72,683.91z;
+                                         M542.91,689.34C329.18,691.88,126.17,682.21,0,673c0-25.15,0-89.55,0-104c994.62-141.83,1920,24,1920,24v50c0,0-9-2-17.35-0.51C1428.44,620.41,990.03,684.05,542.91,689.34z" />
+                    </path>
+
+                    <!-- 波浪 04（深邃湛藍波浪） -->
+                    <path id="wave04" class="w-st7 wave-layer wave-float-d" d="M1920,777v138C1356.9,963.75,274.6,902.12,0,864c0-31,0-69,0-80C772.9,679.56,1644.67,747.02,1920,777z">
+                        <animate attributeName="d" dur="8s" repeatCount="indefinite" calcMode="spline" keyTimes="0; 0.5; 1" keySplines="0.45 0.05 0.55 0.95; 0.45 0.05 0.55 0.95"
+                                 values="M1920,777v138C1356.9,963.75,274.6,902.12,0,864c0-31,0-69,0-80C772.9,679.56,1644.67,747.02,1920,777z;
+                                         M1920,777v138C1358.06,855.16,290.15,933,0,933c0-31,0-138,0-149C761.04,815.22,1658.67,706,1920,777z;
+                                         M1920,777v138C1356.9,963.75,274.6,902.12,0,864c0-31,0-69,0-80C772.9,679.56,1644.67,747.02,1920,777z" />
+                    </path>
+                </g>
+
+                <!-- 前景泡泡圖層：置於所有海浪圖層最上方，初始畫面即可清楚看見氣泡自海底升起 -->
+                <g id="bubbles-front-layer"></g>
+            </svg>
+
+            <!-- 2. 黃色蝴蝶魚 SVG 角色容器（對齊參考圖左下方位置，完整內嵌向量插畫） -->
+            <div id="fish-container" class="fish-stage-container left-[4%] sm:left-[10%] md:left-[11%] bottom-[14%] sm:bottom-[16%] w-[68vw] sm:w-[44vw] md:w-[37vw] max-w-[540px]">
+                <div class="fish-swim-motion">
+                    <svg version="1.1" id="butterflyfish-svg" xmlns="http://www.w3.org/2000/svg"
+                         viewBox="0 0 651 523" class="w-full h-auto drop-shadow-[0_18px_28px_rgba(12,68,82,0.32)] select-none">
+                        <defs>
+                            <style type="text/css">
+                                .bf-st0{fill:#F4C83B;}
+                                .bf-st1{opacity:0.67;fill:#6E3200;}
+                                .bf-st2{opacity:0.44;fill:#C8A811;}
+                                .bf-st3{opacity:0.66;fill:#8B9A35;}
+                                .bf-st4{fill:#272727;}
+                                .bf-st5{fill:#0E0E0E;}
+                                .bf-st6{fill:#001700;}
+                                .bf-st7{opacity:0.39;fill:#6E3200;}
+                                .bf-st8{opacity:0.43;fill:#6E3200;}
+                                .bf-st9{opacity:0.77;fill:#6E3200;}
+                                .bf-st10{opacity:0.79;fill:#6E3200;}
+                                .bf-st11{fill:url(#BF_SVGID_1_);}
+                                .bf-st12{fill:url(#BF_SVGID_2_);}
+                                .bf-st13{fill:url(#BF_SVGID_3_);}
+                                .bf-st14{fill:url(#BF_SVGID_4_);}
+                                .bf-st15{opacity:0.66;fill:#6E3200;}
+                                .bf-st16{opacity:0.69;fill:#6E3200;}
+                                .bf-st17{fill:url(#BF_SVGID_5_);}
+                                .bf-st18{fill:url(#BF_SVGID_6_);}
+                                .bf-st19{fill:url(#BF_SVGID_7_);}
+                                .bf-st20{fill:url(#BF_SVGID_8_);}
+                                .bf-st21{fill:#242242;}
+                                .bf-st22{fill:url(#BF_SVGID_9_);}
+                                .bf-st23{fill:#FFFFFF;}
+                                .bf-st24{opacity:0.8;fill:#88782E;}
+                                .bf-st25{opacity:0.75;fill:#FFF188;}
+                            </style>
+                            <linearGradient id="BF_SVGID_1_" gradientUnits="userSpaceOnUse" x1="278.7314" y1="386.1977" x2="458.8044" y2="199.7267" gradientTransform="matrix(0.9917 -0.1287 0.1287 0.9917 -33.7946 19.1092)">
+                                <stop offset="0.1394" style="stop-color:#7D5D1F"/><stop offset="0.1402" style="stop-color:#7C5D1F"/><stop offset="0.1702" style="stop-color:#624E22"/><stop offset="0.201" style="stop-color:#4F4324"/><stop offset="0.2327" style="stop-color:#443D25"/><stop offset="0.2667" style="stop-color:#403B25"/><stop offset="0.2819" style="stop-color:#493F23"/><stop offset="0.3665" style="stop-color:#745019"/><stop offset="0.4483" style="stop-color:#965E11"/><stop offset="0.5255" style="stop-color:#AF680C"/><stop offset="0.5962" style="stop-color:#BE6E08"/><stop offset="0.6545" style="stop-color:#C37007"/>
+                            </linearGradient>
+                            <linearGradient id="BF_SVGID_2_" gradientUnits="userSpaceOnUse" x1="257.2323" y1="369.0483" x2="436.3407" y2="224.0092" gradientTransform="matrix(0.9917 -0.1287 0.1287 0.9917 -33.7946 19.1092)">
+                                <stop offset="0.1394" style="stop-color:#7D5D1F"/><stop offset="0.1402" style="stop-color:#7C5D1F"/><stop offset="0.1702" style="stop-color:#624E22"/><stop offset="0.201" style="stop-color:#4F4324"/><stop offset="0.2327" style="stop-color:#443D25"/><stop offset="0.2667" style="stop-color:#403B25"/><stop offset="0.2819" style="stop-color:#493F23"/><stop offset="0.3665" style="stop-color:#745019"/><stop offset="0.4483" style="stop-color:#965E11"/><stop offset="0.5255" style="stop-color:#AF680C"/><stop offset="0.5962" style="stop-color:#BE6E08"/><stop offset="0.6545" style="stop-color:#C37007"/>
+                            </linearGradient>
+                            <linearGradient id="BF_SVGID_3_" gradientUnits="userSpaceOnUse" x1="248.6089" y1="325.9784" x2="400.8307" y2="267.546" gradientTransform="matrix(0.9917 -0.1287 0.1287 0.9917 -33.7946 19.1092)">
+                                <stop offset="0.1394" style="stop-color:#7D5D1F"/><stop offset="0.1402" style="stop-color:#7C5D1F"/><stop offset="0.1702" style="stop-color:#624E22"/><stop offset="0.201" style="stop-color:#4F4324"/><stop offset="0.2327" style="stop-color:#443D25"/><stop offset="0.2667" style="stop-color:#403B25"/><stop offset="0.2819" style="stop-color:#493F23"/><stop offset="0.3665" style="stop-color:#745019"/><stop offset="0.4483" style="stop-color:#965E11"/><stop offset="0.5255" style="stop-color:#AF680C"/><stop offset="0.5962" style="stop-color:#BE6E08"/><stop offset="0.6545" style="stop-color:#C37007"/>
+                            </linearGradient>
+                            <linearGradient id="BF_SVGID_4_" gradientUnits="userSpaceOnUse" x1="261.5771" y1="300.8487" x2="315.2999" y2="300.8487" gradientTransform="matrix(0.9917 -0.1287 0.1287 0.9917 -33.7946 19.1092)">
+                                <stop offset="0.1394" style="stop-color:#513D09"/><stop offset="0.172" style="stop-color:#493C16"/><stop offset="0.2176" style="stop-color:#423B21"/><stop offset="0.2667" style="stop-color:#403B25"/><stop offset="0.2819" style="stop-color:#493F23"/><stop offset="0.3665" style="stop-color:#745019"/><stop offset="0.4483" style="stop-color:#965E11"/><stop offset="0.5255" style="stop-color:#AF680C"/><stop offset="0.5962" style="stop-color:#BE6E08"/><stop offset="0.6545" style="stop-color:#C37007"/>
+                            </linearGradient>
+                            <linearGradient id="BF_SVGID_5_" gradientUnits="userSpaceOnUse" x1="229.5811" y1="465.8306" x2="332.6399" y2="166.526" gradientTransform="matrix(0.9917 -0.1287 0.1287 0.9917 -33.7946 19.1092)">
+                                <stop offset="0.1394" style="stop-color:#513D09"/><stop offset="0.172" style="stop-color:#493C16"/><stop offset="0.2176" style="stop-color:#423B21"/><stop offset="0.2667" style="stop-color:#403B25"/><stop offset="0.331" style="stop-color:#5D4824"/><stop offset="0.4223" style="stop-color:#7E5723"/><stop offset="0.5092" style="stop-color:#976223"/><stop offset="0.5889" style="stop-color:#A66922"/><stop offset="0.6545" style="stop-color:#AB6B22"/>
+                            </linearGradient>
+                            <linearGradient id="BF_SVGID_6_" gradientUnits="userSpaceOnUse" x1="112.9424" y1="72.8369" x2="462.1172" y2="250.7504" gradientTransform="matrix(0.9917 -0.1287 0.1287 0.9917 -33.7946 19.1092)">
+                                <stop offset="0.0909" style="stop-color:#486937"/><stop offset="0.125" style="stop-color:#5C7831"/><stop offset="0.1884" style="stop-color:#7C8F28"/><stop offset="0.242" style="stop-color:#8F9E22"/><stop offset="0.2788" style="stop-color:#96A320"/><stop offset="0.3138" style="stop-color:#8F9F21"/><stop offset="0.4739" style="stop-color:#758F24"/><stop offset="0.638" style="stop-color:#628427"/><stop offset="0.8068" style="stop-color:#577D29"/><stop offset="0.9879" style="stop-color:#537B29"/>
+                            </linearGradient>
+                            <linearGradient id="BF_SVGID_7_" gradientUnits="userSpaceOnUse" x1="99.9298" y1="434.9799" x2="180.3483" y2="378.6703" gradientTransform="matrix(0.9917 -0.1287 0.1287 0.9917 -33.7946 19.1092)">
+                                <stop offset="0.0909" style="stop-color:#172D0A"/><stop offset="0.1347" style="stop-color:#23380C"/><stop offset="0.2144" style="stop-color:#445612"/><stop offset="0.3202" style="stop-color:#78871B"/><stop offset="0.3758" style="stop-color:#96A320"/><stop offset="0.9879" style="stop-color:#537B29"/>
+                            </linearGradient>
+                            <linearGradient id="BF_SVGID_8_" gradientUnits="userSpaceOnUse" x1="535.3045" y1="370.2933" x2="562.787" y2="370.2933" gradientTransform="matrix(0.9917 -0.1287 0.1287 0.9917 -33.7946 19.1092)">
+                                <stop offset="0" style="stop-color:#FFF577"/><stop offset="1" style="stop-color:#192549"/>
+                            </linearGradient>
+                            <linearGradient id="BF_SVGID_9_" gradientUnits="userSpaceOnUse" x1="91.2457" y1="138.1283" x2="270.9825" y2="138.1283" gradientTransform="matrix(0.9917 -0.1287 0.1287 0.9917 -33.7946 19.1092)">
+                                <stop offset="0" style="stop-color:#003935"/><stop offset="0.2399" style="stop-color:#023B34"/><stop offset="0.3611" style="stop-color:#0A4132"/><stop offset="0.4557" style="stop-color:#174B2F"/><stop offset="0.5366" style="stop-color:#2A592A"/><stop offset="0.6087" style="stop-color:#436C23"/><stop offset="0.6746" style="stop-color:#61831B"/><stop offset="0.7357" style="stop-color:#859E11"/><stop offset="0.7915" style="stop-color:#ADBD06"/><stop offset="0.8182" style="stop-color:#C3CE00"/><stop offset="0.9091" style="stop-color:#C5CF02"/><stop offset="0.9418" style="stop-color:#CBD209"/><stop offset="0.9652" style="stop-color:#D5D814"/><stop offset="0.9839" style="stop-color:#E4E025"/><stop offset="1" style="stop-color:#F7EB3B"/>
+                            </linearGradient>
+                        </defs>
+                        <g>
+                            <path class="bf-st0" d="M622.53,353.16c0,0,15.33-2.91,15.41-9.39c0,0-1.02-7.87-3.6-8.77l-9.5-6.78c0,0-21.08-20.05-22.52-21.71c0,0-8.27-2.01-10.25-22.07c0,0-34.71-68.17-39.57-86.63c0,0-24.93-49.73-30.48-54.55c0,0-22.28-34.06-46.42-44.48c0,0-22.54-19.74-34.33-29.56c-3.14-2.61-5.52-4.52-6.51-5.17l-22.95-15.5l5.21,11.64c0,0-26.16-21.24-33.21-23.41l5.57,9.75c0,0-26.14-16.32-33.56-16.59l4.58,6.8c0,0-26.27-12.6-31.88-13.11l4.58,6.8c0,0-20.19-8.47-26.48-9.5l1.1,8.48l-24.45-12.84l1.18,9.09c0,0-35.65-8.92-79.92,1.13c0,0-55.99,14.65-61.55,24c0,0-38.44,26.54-40.44,34.81c0,0-9.2,9.81-10.93,10.66c-1.74,0.84-1.74,0.84-1.74,0.84S60.8,124.87,67.5,148.02c0,0,3.4,30.97,21.53,52.02c0,0,17.59,26.43,20.99,28.88l-3.4-2.45l-67.54-64.91l1.33,10.3c0,0-47.83,58.56-15.13,134.99c0,0,9.36,24.65,13.54,28.42c0,0,56.8-36.93,63.46-37.79l15.51-3.86c0,0-34.42,10.01-43.82,42.02c0,0-11.07,14.37-1.58,35.31c0,0,11.64,28.05,31.2,45.84c0,0,32.03,28.49,53.41,31.87c0,0,19.47,17.18,72.61,9.06c0,0-10.56,8.76-15.41,9.39c-4.85,0.63-2.42,0.32-2.42,0.32s57.39,10.41,90.79-7.47c0,0,65.55-2.66,72.12-4.28c0,0,33.4-8.36,43.01-5.51c0,0-64.28-1.73-70.38,36.63c0,0-4.67,6.76-4.35,9.19l-3.59,10.32c0,0,78.22-23.7,108.39-52.25c0,0,103.84-54.12,112.58-62.64c0,0,43.38-21.64,49.2-24.24c0,0,19.97-7.52,23.21-11.02C632.77,356.14,636.15,348.93,622.53,353.16z"/>
+                            <path class="bf-st1" d="M429.73,328.59c0,0,7.73,33.49,7.18,36.33c-0.55,2.84,6.47,30.88,6.47,30.88s-11.43-21.61-11.94-25.55c-0.51-3.94-3.73-28.77-3.73-28.77l-1.85-14.24L429.73,328.59z"/>
+                            <path class="bf-st2" d="M429.3,368.96c0,0-48.93,2.65-54.56-2.78c0,0-9.38-12.7-9.01-23.59c0.37-10.9,10.49-19.99,15.7-24.98c0,0,46.28,1.06,61.41,13.26c0,0,9.16,13.6,20.9,13.92l7.5,0.87C471.24,345.66,446.75,370.12,429.3,368.96z"/>
+                            <path class="bf-st3" d="M463.92,344.64c0,0-10.11,0.39-15.48-5.38c0,0-36.83-27.56-65.77-19.18l12.81,6.19c0,0-17.38,1.33-18.96,3.38l21.53,5.76l-20.44,2.65l18.41,6.61l-30.68-5.02l27.06,9.19l-18.05,3.27l19.15,1.67l-22.3,6.13c0,0,43.05-2.81,55.13,4.86c0,0,3.65,3.22,11.83,2.16l5-0.65c0,0,3.99-8.37,10.93-8.35l11.12-3.29l2.71-4.04L463.92,344.64z"/>
+                            <path class="bf-st4" d="M552.25,292.07l-9.83-11.65c0,0-18.46-10.54-28.85-8.73c0,0-25.54,6.08-32.15,26.34c0,0-12.65,16.42-12.91,21.53c0,0-4.51,7.98,9.42,22.8c0,0,21.07,34.22,22.15,35.46c0,0,24.21,26.42,30.57,25.6c0,0,16.97-15.14,22.68-35.28l7.86-31.97L552.25,292.07z"/>
+                            <path class="bf-st5" d="M542.05,297.09c0,0,7.43-8.58,22.24-1.27c0,0,15.81,9.73,15.83,18.73c0,0,1.42,12.75-16.3,20.36c0,0-23.4,1.19-26.87-16.6C536.95,318.3,532.67,303.08,542.05,297.09z"/>
+                            <path class="bf-st6" d="M48.81,170.91l-5.22,2.84l3.4,4.64l-5.02,0.65l1.24,9.54l-5,0.65l1.18,9.09l-4.09,0.53l3.1,6.07l-6.81,0.88l3.37,4.64c0,0-8.97,2.09-7.72,1c1.24-1.09,10.52,2.79,10.52,2.79l-7.27,0.94l4.5,2.65l-6.6,3.63l4.76,3.54l-4.23,0.55l4.42,4.51L26.07,231l5.7,4.8l-7.72,1l8.09,5.42l-7.03,2.76l5.25,4.86c0,0-9.09,1.18-4.54,0.59c4.54-0.59,5.92,2.93,5.92,2.93l-5.05,4.46l-1.08,0.96l9.9-1.29l-2.77,3.59l-6.72,0.87l6.23,2.43l-5.46,3.48l5.81-0.75l-5.4,3.93l5.77,2.48l-5.36,0.69l4.87,2.6l-4.1,3.3l6.27-0.82l-5.8,4.45l4.91-0.64l-4.38,4.73l4.47,3.12l-3.23,6.46l5.81-0.75l-1.35,3.83l3.02,1.92l-3.22,3.65L37,308.1l-2.25,3.99l3.18-0.41l-0.6,6.08l2.72-0.36l-2.65,4.5l5-0.65l-2.25,3.99l4.54-0.59l-1.01,2.9l5-0.65l-9.85,8.36c0,0-22.85-38.09-21.8-53.92c0,0-6.28-34.91-2.28-44.12c0,0,5.71-34.14,10.3-38.43l14.03-37.23L48.81,170.91z"/>
+                            <path class="bf-st7" d="M449.59,123.86c0,0,6.71,62.41,5.05,70.94c0,0-1.69,11.88-3.25,24.38c-1.55,12.5-2.97,25.62-2.42,28.09c0,0,7.72,33.32,8.97,43.18c0.13,1.05,0.19,1.84,0.16,2.29c-0.32,4.66-3.1,8.35-1.63,12.5c1.47,4.15,0.09,2.02,0.09,2.02s-4.25-6.77-1.89-14.54l0.5-4.68l-7.04-34.19c0,0-4.5-25.11-0.26-32.76l3.23-25.82l-1.32-41.4L449.59,123.86z"/>
+                            <path class="bf-st8" d="M434.42,110.12l5.45,59.8c0,0-1.24,26.03-1.85,28.42c-0.61,2.39-0.61,2.39-0.61,2.39s-3.83,20.36-1.53,38.07c0,0,0.81,27.58,5.48,42.23l3.92,39.69l-10.75-42.49c0,0-9.79-39.84-5.54-42.7l1.02-13.53c0,0,1.79-23.79,3.7-25.88l3.9-22.68l-3.07-23.62C434.53,149.83,432.15,110.42,434.42,110.12z"/>
+                            <path class="bf-st1" d="M415.98,103.28c0,0,8.93,51.04,6.84,52.69c-2.1,1.66-4.42,15.35-3.46,21.23c0,0,2.39,6.16-0.07,15.71c0,0-5.28,12.7-3.71,21.26c0,0-0.74,37.05,3.82,50.78l10.35,65.54l-5.66-5l-6.15-47.42c0,0-9.57-49.42-7.36-56.71c0,0,1.12-22.86,4.92-25.65c0,0,4.33-9.34,2.73-10.98c-1.6-1.64-4.79-26.63-1.53-27.98l-0.3-21.67L415.98,103.28z"/>
+                            <path class="bf-st9" d="M396.03,102.63c0,0,6.29,19.97,4.66,35.89c0,0-1.11,30.63-1.15,33.87c0,0-2.47,5.86,1.59,12.26c0,0-6.02-0.14-4.2,13.94c0,0-3.61,29.11,0.08,54.03c0,0,0.8,10.06,2.04,15.9c0,0,5.77,30.04,8.26,45.73l1.29,6.03l-7.35-1.33l-5.82-44.87l-5.19-39.98c0,0-0.31-35.98,1.39-37.13c1.7-1.14,4.05-15.31,4.05-15.31l0.7-26.42l0.78-26.43L396.03,102.63z"/>
+                            <path class="bf-st10" d="M376.37,100.56c0,0,3.54,27.25,4.18,32.25c0,0-2.67,25.75-1.59,37.62l-5.51,25.2c0,0-1.72,33.02-0.31,43.92c0,0,9.08,61.03,8.65,75.37c-0.04,1.32-0.16,2.25-0.37,2.69c-2.55,5.26,8.54,44.47,11.77,55.14l1.89,39.48l-11.17-43.36l-5.79-44.64l-7.29-56.21c0,0-6.42-60.14-3.14-63.33c0,0-0.16-22.61,4.4-31.98l3.1-17.03c0,0-1.41-21.99,1.97-22.43C380.55,132.82,376.37,100.56,376.37,100.56z"/>
+                            <path class="bf-st11" d="M356.15,90.71l4.24,32.71c0,0-2.37,28.02-4.05,32.86c0,0-7.86,31.97-5.5,39.51c0,0-1.25,11.71-0.78,15.34l2.39,28.33l0.19,2.29c0,0-0.95,28.3,0.53,39.66c1.47,11.35,0.23,1.82,0.23,1.82l7.84,60.41c0,0,2.33,25.1,3.89,29.98c0,0,11.75,33.58,12.28,37.67c0,0,2.06,15.9,5.67,22.36c0,0-14.61-12.89-16.43-26.97l-7.98-29.45l-8.77-53.35l-1.44-39.55c0,0-8.37-54.93-2.83-57.42c0,0-2.48-33.35-0.33-34.55c2.15-1.2,1.82-27.76,6.16-30.82l4.39-8.88c0,0-1.62-14.94-1.16-20.26c0.1-1.11,0.29-1.8,0.6-1.84C357.13,130.31,356.15,90.71,356.15,90.71z"/>
+                            <path class="bf-st12" d="M339.21,100.76c0,0-4.55,48.63-5.04,51.93c0,0-7.56,23.61-6.78,33.21c0.78,9.6,0.23,1.82,0.23,1.82s-1.06,30.86-0.73,39.79c0.03,0.78,0.07,1.41,0.12,1.81c0.65,5.04,0.96,21.63,0.98,25.33c0,0-1.99,23.82-0.69,33.81c1.3,9.99,0.41,3.18,0.41,3.18s0.74,44.52,3.49,51.65c0,0,6.18,37.17,9.74,43.17c0,0,5.16,21.96,11.91,31.25l9.31,13.58c0,0-8.26,5.23-15.75-6.27l-7.88-25.3l-8.99-22.86c0,0-11.05-35.89-5.91-45.55l-2.13-44.86l0.21-16.32l-0.26-30.32l-0.25-41.08c0,0,0.93-31.99,4.27-34.73l6-17.87L339.21,100.76z"/>
+                            <path class="bf-st13" d="M323.59,94.94c0,0-9.99,28.55-4.97,33.44c5.02,4.89-0.54,2.53-0.54,2.53s-14.16,30.78-14.45,33.28c0,0,0.14,28.31-0.61,30.26c-0.75,1.94-0.75,1.94-0.75,1.94s-3.96,31.15-0.47,39.09c3.49,7.94-0.18,2.25-0.18,2.25s4.81,26.48,3.77,29.07c-1.04,2.6-4.55,13.52-1.92,24.27c0,0-1.15,29.12,0.11,38.8c1.26,9.68,0.51,3.96,0.51,3.96s4.73,31.69,8.93,40.38c0,0,5.04,24.6,7.19,31.71c0,0,13.64,33.95,19.56,36.88c0,0-15.12,6.89-24.58-23.29c0,0-8.64-33.37-8.14-38.98l-5.91-17.09c0,0-8.69-33.73-4.85-37.43c3.83-3.71-2.75-35.49-0.57-37.62l0-33.26l0.87-40.76l0.84-31.52l4.3-28.27l11.51-25.51C313.24,129.08,319.78,94.05,323.59,94.94z"/>
+                            <path class="bf-st14" d="M297.08,118.7c0,0-2.67,15.9-1.21,20.63c1.46,4.74,1.46,4.74,1.46,4.74s-14.03-3.72-16.7,42.2c0,0-3.72,47.29-2.46,56.98c0,0,1.35,29.39,2.29,36.65c0.94,7.27,0.31,2.42,0.31,2.42s-3.91,50.52,0.13,67.48c0,0,4.35,33.55,7.8,41.11c0,0,10.97,33.37,19.46,41.36c8.5,7.98,1.89-0.24,1.89-0.24l2.06,6.4c0,0-15.62-7.88-23.14-24.76c-7.51-16.89-0.24-1.82-0.24-1.82l-12.92-39.59l-3.77-29.07l-0.07-48.03l0.53-29.13l0.81-41.26l2.54-41.59c0,0,1.67-38.1,9.31-38l6.01-5.86L297.08,118.7z"/>
+                            <path class="bf-st15" d="M195.63,233.63c0,0,1.41,23.89,2.1,39.07c0.14,3.15,0.26,5.93,0.32,8.04c0.36,12.27-0.93,21.34,1.03,31.72c1.96,10.38,0.16,2,0.16,2l2.04,15.75l-8.15-30.35l-0.58-23.44C192.55,276.41,190.7,233.65,195.63,233.63z"/>
+                            <path class="bf-st16" d="M212.57,212.35c1.83,0.06-2.68,26.83,1.47,39.84l2.16,21.16c0,0-3.02,22.06-2.32,27.51c0.71,5.45,0.24,1.82,0.24,1.82l5.47,42.13c0,0,5.3,37.31,16.43,48.34c0,0-11.81-4.11-19.04-35.04c-0.23-0.99-0.46-2.01-0.68-3.05c-7.15-33.72-6.25-48.15-6.25-48.15s-4.16-21.35,0.57-24.09l1.76-10.16l-2.45-18.85l-0.14-20.07C209.8,233.72,209.79,212.24,212.57,212.35z"/>
+                            <path class="bf-st16" d="M249.63,149.11l-8.99,21.49c0,0-9.53,22.71-9.6,25.72c0,0-3.19,3.88,0.65,22.78l5.44,44.33l0.54,17.76l-3.93,28.41c0,0,2.54,32,5.19,39.97c2.65,7.97,0.37,1.11,0.37,1.11l5.72,26.28c0,0,5.55,21.45,11.82,30.57l3.6,4.61c0,0-19.23-18.29-21.84-29.5c-2.61-11.21-7.13-42.5-7.13-42.5s-5.51-35.32-2.62-38c2.88-2.68,3-21.4,3-21.4l0.2-18.04l-3.58-29.33c0,0-3.08-32.63-2.26-33.43c0.82-0.8,2.33-17.62,7.19-24.72L249.63,149.11z"/>
+                            <path class="bf-st17" d="M276.89,133.1c0,0-20.11,24.78-20.18,40.26c0,0-4.05,7.92-1.72,27.71l0.85,29.68c0,0,0.58,25.79,2.36,35.95c0,0-0.83,19.33-0.61,25.03c0.02,0.48,0.05,0.87,0.08,1.13c0.44,3.41-4.84,10.79-1.9,24.5l3.48,27.96c0,0-1.21,14.48,1.37,20.15c0,0,3.48,14.33,7.31,20.76l6.58,22.24c0,0,2.22,6.41,8.51,10.44l8.32,6.77l5.17,4.64l8.14,14.65l4.2,11.01l2.86,3.58c0,0-9.05,0.44-11.22,1.45c-2.18,1.01-9.91-17.68-9.91-17.68s-20.94-26.15-20.62-28.97c0,0-5.4-18.47-5.18-20.34c0.22-1.88-4.97-10.67-6.42-11.64c-1.45-0.97-3.82-15.67-4.2-18.62c-0.38-2.95-3.68-28.39-3.68-28.39s-1.29-25.93,0.87-27.13c0,0-1.01-14.88,0.75-15.57l0.16-20.11l0.82-13.27l-2.35-16.32l0.17-16.5l0.28-15.66l-1.1-17.41c0,0,0.06-24.89,3.83-25.67l7.83-14.41C261.73,153.31,273.94,133.48,276.89,133.1z"/>
+                            <path class="bf-st18" d="M118.61,231l-0.82-6.37c0,0-9.6-12.3-10.83-14.6c-1.22-2.3-14.85-24.25-14.85-24.25s-13.41-25.05-12.05-33.54c0,0,0.08-23.11,7.22-27.42l11.86-15.4c0,0,6.85-8.9,10.34-8.12l7.3-10.18c0,0,4.91-12.03,10.02-13c5.11-0.97,17.06-13.3,17.06-13.3s16.56-14.77,22.77-14.35c0,0,21.94-13.62,28.31-11.99c0,0,21.97-8.7,29.63-6.61c0,0,20.13-3.84,24.61-2.57c0,0,17.41-3.49,21.28-2.15l25.13,3.82l14.14,2.17l20.97,4.98l-0.39-3.03l19.58,8.54l16.07,2.84c0,0,10.85,2.9,11.79,3.09c0.95,0.19,15.44,5.08,15.44,5.08s36.07,19.34,44.54,22.86c8.47,3.52,22.22,12.21,22.22,12.21l17.32,14.84l14.24,4.3l0.18,1.37c0,0-13.51-10.26-14.8-10.86c-1.29-0.6-28.26-26.28-30.21-25.6c-1.95,0.68-29.07-24.36-36.7-24.69l7.1,9.24c0,0-29.84-23.53-33.28-21.55l4.39,7.74c0,0-27.39-16.93-32.38-14.58l3.32,4.19c0,0-25.9-13.55-30.62-10.5l4.58,6.8c0,0-24.29-11.63-26.48-9.5c0,0-0.54,5.3,2.23,7.72c0,0-20.92-11.76-25.39-10.56l2.91,5.78c0,0-51.65-1.48-54.66-1.21c-3.01,0.26-64.09,13.49-68.28,16.99c-4.2,3.49-25.83,10.4-39.87,25.41C109.5,80.06,103.1,80.72,100.61,87.6c-2.49,6.87-22.27,15.38-22.23,23.03c0,0-15.73,25.7-11.66,33.49c0,0,3.46,21.5,8.05,31.52c0,0,6.35,17.05,17.39,29.05c0,0,16.48,23.07,17.87,24.23c1.38,1.17,1.38,1.17,1.38,1.17S117.72,236.04,118.61,231z"/>
+                            <path class="bf-st19" d="M108.31,297.51l-13.2,20.61c0,0-16.66,25.87-14.2,32.94c0,0-1,7.83,1.8,14.55c0,0,6.68,17.61,14.64,26.74l21.56,26.15l25.91,16.96l21.29,9.86l13.7,5.92l8.45,1.06l7.85,1.18l9.92,0.51l12.65,0.21l5.73,1.42c0,0,17.69-4.2,21.85-0.4l20.1,2.66l5.68-0.74c0,0-43.1,9.59-48.52,8.14l4.99-6.67c0,0-36.47,3.71-45.45-0.23c0,0-44.46-13.31-50.71-20.29c-6.25-6.98-0.77-0.47-0.77-0.47s-35.29-23.44-36.1-29.26c0,0-25.65-33.67-26.1-46.54c0,0-4.93-21.56,6.41-31.35c0,0,10.6-21.68,15.46-21.55C91.24,308.93,103.76,296.76,108.31,297.51z"/>
+                            <path class="bf-st20" d="M571.98,313.9c0.98,7.53-4.33,14.42-11.86,15.4c-7.52,0.98-14.42-4.34-15.39-11.86c-0.98-7.53,4.33-14.42,11.86-15.4C564.11,301.06,571,306.37,571.98,313.9z"/>
+                            <path class="bf-st21" d="M569.15,315.41c0.8,6.15-3.54,11.79-9.7,12.59c-6.16,0.8-11.79-3.54-12.59-9.7c-0.8-6.16,3.54-11.79,9.7-12.59C562.71,304.91,568.35,309.25,569.15,315.41z"/>
+                            <path class="bf-st22" d="M119.33,232.42l-0.82-6.36c0,0-22.85-26.6-25.06-36.47c0,0-17.72-22.64-12.05-50.17c0,0,16.3-38.15,27.44-37.74c0,0,46.76-59.65,86.98-63.02c0,0,35.06-7.41,45.42-5.94c0,0-13.42-3.75-24.32-2.34c0,0-43.96,12.17-61.51,21.84c0,0-27.33,19.71-28.74,23.13c0,0-2.74-3.34-8.83,6.69l-10.22,13.8c0,0-17.78,12.47-19.01,17.25c0,0-21.03,33.68-8.65,57.94c0,0,15.66,35.4,23.83,41.25l6.87,10.19c0,0-1.92,3.02,0.04,7.39C110.68,229.85,113.62,238.24,119.33,232.42z"/>
+                            <path class="bf-st23" d="M565.58,307.21c1.23,1.73,1.55,3.62,0.7,4.23c-0.85,0.6-2.54-0.31-3.77-2.04c-1.23-1.73-1.55-3.62-0.7-4.23C562.66,304.56,564.35,305.48,565.58,307.21z"/>
+                            <path class="bf-st24" d="M634.34,335c0,0,4.83,3.97,1.63,12.56c0,0-2.54,4.18-13.44,5.6C622.53,353.16,633.42,339.74,634.34,335z"/>
+                            <path class="bf-st25" d="M137.66,301.45c0,0,53.86,73.39,70.99,91.49c0,0,49.97,43.41,67.15,47.64l22.79,11.82c0,0-27.1,11.83-43.61,5.66c0,0-69.55-2.06-79.03-11c0,0-61.33-16.99-88.62-70.73c0,0-19.81-31.61,12.45-60.74c0,0,6.49-21.17,19.01-17.25C118.78,298.36,131.26,292.79,137.66,301.45z"/>
+                            <path class="bf-st3" d="M418.31,450.27c0,0-39.69-6.86-49.22,8.69c0,0-24.68,19.83-25.04,27.73c0,0-6.84,7.82-1.12,16.31c0,0,25.82-3.35,39.13-9.69l33.19-16.78l6.06-3.09l10.34-5.78c0,0,13.33-11.15,15.35-16.96l3.56-4.61L418.31,450.27z"/>
+                        </g>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- 3. 故事文字舞台（標題 + 兩段文案依序淡入淡出） -->
+            <div class="relative z-20 w-full h-full pointer-events-none flex flex-col justify-start md:justify-center">
+                
+                <!-- 標題：「黃色蝴蝶魚」（對齊參考圖右上至中右位置） -->
+                <div id="title-layer" class="story-card absolute top-[18%] sm:top-[22%] left-1/2 md:left-[47%] -translate-x-1/2 md:translate-x-0 w-max">
+                    <h1 class="story-title text-white text-4xl sm:text-5xl md:text-6xl lg:text-[4.25rem]">
+                        黃色蝴蝶魚
+                    </h1>
+                </div>
+
+                <!-- 文案容器：位於標題下方，手機版置中、桌面版與標題左對齊 -->
+                <div class="absolute top-[31%] sm:top-[36%] left-1/2 md:left-[47%] -translate-x-1/2 md:translate-x-0 w-[88vw] sm:w-[72vw] md:w-[45vw] max-w-[600px]">
+                    
+                    <!-- 第一段文案 -->
+                    <div id="paragraph-1" class="story-card absolute top-0 left-0 w-full">
+                        <p class="story-text text-white/95 text-base sm:text-lg md:text-xl font-medium tracking-wide">
+                            本魚體圓形，全身金黃色，鰓蓋有一大紫斑，<br class="hidden sm:inline">
+                            體側有12條以上之紅色垂直紋，尾鰭邊緣為褐色。<br class="hidden sm:inline">
+                            體長可達23公分。
+                        </p>
+                        <p class="story-text text-amber-100 text-base sm:text-lg md:text-xl font-bold tracking-wide mt-5">
+                            黃色蝴蝶魚是少數幾種擁有長期配偶關係的魚類之一。
+                        </p>
+                    </div>
+
+                    <!-- 第二段文案 -->
+                    <div id="paragraph-2" class="story-card absolute top-0 left-0 w-full">
+                        <p class="story-text text-white/95 text-base sm:text-lg md:text-xl font-medium tracking-wide">
+                            黃色蝴蝶魚常見於珊瑚生長茂盛的區域。它們經常成對或小群活動，它們以硬珊瑚和底棲無脊椎動物為食。
+                        </p>
+                        <p class="story-text text-white/95 text-base sm:text-lg md:text-xl font-medium tracking-wide mt-5">
+                            藍頰蝴蝶魚是卵生魚類，產卵時會結成對。產卵通常在白天進行，魚兒在夜間上浮並活躍。
+                        </p>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- 初始狀態底部的「向下滾動探索」提示 -->
+            <div id="scroll-cue" class="scroll-cue fixed bottom-7 left-1/2 z-30 flex flex-col items-center pointer-events-none transition-opacity duration-300">
+                <span class="text-white/90 text-xs sm:text-sm tracking-[0.25em] font-medium mb-2 drop-shadow">向下滾動探索深海</span>
+                <svg class="w-5 h-5 text-white/90 drop-shadow" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+            </div>
+
+            <!-- 右側極簡滾動進度指示點（支援點擊跳轉至對應章節） -->
+            <div class="fixed right-4 sm:right-6 top-1/2 -translate-y-1/2 z-30 flex flex-col gap-3 pointer-events-auto">
+                <button data-target="0" title="封面波浪" id="dot-0" class="w-2.5 h-2.5 rounded-full bg-white transition-all duration-300 scale-125 cursor-pointer"></button>
+                <button data-target="0.28" title="第一層：黃色蝴蝶魚" id="dot-1" class="w-2.5 h-2.5 rounded-full bg-white/40 hover:bg-white/80 transition-all duration-300 cursor-pointer"></button>
+                <button data-target="0.54" title="第二層：形態特徵" id="dot-2" class="w-2.5 h-2.5 rounded-full bg-white/40 hover:bg-white/80 transition-all duration-300 cursor-pointer"></button>
+                <button data-target="0.88" title="第三層：棲息與繁衍" id="dot-3" class="w-2.5 h-2.5 rounded-full bg-white/40 hover:bg-white/80 transition-all duration-300 cursor-pointer"></button>
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        /**
+         * 工具函式：數值限制與平滑緩動計算
+         */
+        function clamp(val, min = 0, max = 1) {
+            return Math.min(max, Math.max(min, val));
+        }
+
+        function getRangeProgress(progress, start, end) {
+            return clamp((progress - start) / (end - start), 0, 1);
+        }
+
+        function easeOutCubic(t) {
+            return 1 - Math.pow(1 - t, 3);
+        }
+
+        function easeInOutCubic(t) {
+            return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        }
+
+        /**
+         * 1. 初始化 SVG 氣泡（分為中景與前景兩層，讓初始畫面與滑開後都有立體層次）
+         */
+        function initBubbles() {
+            const midLayer = document.getElementById('bubbles-layer');
+            const frontLayer = document.getElementById('bubbles-front-layer');
+            const svgNS = 'http://www.w3.org/2000/svg';
+            const bubbleCount = 36;
+
+            for (let i = 0; i < bubbleCount; i++) {
+                const isFront = i % 2 === 0;
+                const radius = isFront
+                    ? Math.floor(Math.random() * 20) + 8
+                    : Math.floor(Math.random() * 14) + 5;
+                const cx = Math.floor(Math.random() * 1820) + 50;
+                const cy = Math.floor(Math.random() * 320) + 840;
+                const duration = (Math.random() * 9 + 7.5).toFixed(2);
+                const delay = -(Math.random() * 18).toFixed(2);
+                const sway1 = Math.floor((Math.random() - 0.5) * 70);
+                const sway2 = Math.floor((Math.random() - 0.5) * 90);
+                const sway3 = Math.floor((Math.random() - 0.5) * 60);
+                const fillOpacity = isFront
+                    ? (Math.random() * 0.24 + 0.16).toFixed(2)
+                    : (Math.random() * 0.16 + 0.10).toFixed(2);
+                const strokeOpacity = isFront
+                    ? (Math.random() * 0.35 + 0.45).toFixed(2)
+                    : (Math.random() * 0.25 + 0.28).toFixed(2);
+
+                const group = document.createElementNS(svgNS, 'g');
+                group.classList.add('bubble-group');
+                group.style.setProperty('--duration', `${duration}s`);
+                group.style.setProperty('--delay', `${delay}s`);
+                group.style.setProperty('--sway-1', `${sway1}px`);
+                group.style.setProperty('--sway-2', `${sway2}px`);
+                group.style.setProperty('--sway-3', `${sway3}px`);
+                group.style.setProperty('--fill-opacity', fillOpacity);
+                group.style.setProperty('--stroke-opacity', strokeOpacity);
+
+                const circle = document.createElementNS(svgNS, 'circle');
+                circle.classList.add('bubble-circle');
+                circle.setAttribute('cx', cx);
+                circle.setAttribute('cy', cy);
+                circle.setAttribute('r', radius);
+                group.appendChild(circle);
+
+                if (radius > 10) {
+                    const highlight = document.createElementNS(svgNS, 'circle');
+                    highlight.classList.add('bubble-highlight');
+                    highlight.setAttribute('cx', cx - radius * 0.32);
+                    highlight.setAttribute('cy', cy - radius * 0.32);
+                    highlight.setAttribute('r', Math.max(1.8, radius * 0.16));
+                    group.appendChild(highlight);
+                }
+
+                (isFront ? frontLayer : midLayer).appendChild(group);
+            }
+        }
+
+        /**
+         * 2. 滾動軸時間軸驅動引擎 (Scroll-Driven Timeline)
+         * 將總滾動進度 progress (0.0 ~ 1.0) 分配給各個敘事階段：
+         * - 0.00 ~ 0.28 : 第一層 - 海浪上下滑開，露出青綠舞台，並浮現黃色蝴蝶魚
+         * - 0.26 ~ 0.42 : 第二層(A) - 「黃色蝴蝶魚」標題由下淡入浮現（並持續保留至結尾）
+         * - 0.42 ~ 0.74 : 第二層(B) - 第一段文案由下淡入，停留閱讀後向上淡出
+         * - 0.74 ~ 0.98 : 第三層(C) - 第二段文案由下淡入，停留閱讀
+         */
+        function initScrollTimeline() {
+            const scrollTrack = document.getElementById('scroll-track');
+            const topWaves = document.getElementById('top-waves-group');
+            const bottomWaves = document.getElementById('bottom-waves-group');
+            const fishContainer = document.getElementById('fish-container');
+            const titleLayer = document.getElementById('title-layer');
+            const paragraph1 = document.getElementById('paragraph-1');
+            const paragraph2 = document.getElementById('paragraph-2');
+            const scrollCue = document.getElementById('scroll-cue');
+            const dots = [
+                document.getElementById('dot-0'),
+                document.getElementById('dot-1'),
+                document.getElementById('dot-2'),
+                document.getElementById('dot-3')
+            ];
+
+            let currentProgress = 0;
+            let targetProgress = 0;
+
+            // 監聽視窗滾動計算目標進度 (0 ~ 1)
+            function updateTargetProgress() {
+                const maxScroll = scrollTrack.offsetHeight - window.innerHeight;
+                if (maxScroll <= 0) {
+                    targetProgress = 0;
+                    return;
+                }
+                const scrollPos = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+                targetProgress = clamp(scrollPos / maxScroll, 0, 1);
+            }
+
+            // 透過 requestAnimationFrame 進行阻尼平滑插值 (Lerp)
+            function renderLoop() {
+                currentProgress += (targetProgress - currentProgress) * 0.1;
+
+                if (Math.abs(targetProgress - currentProgress) < 0.0001) {
+                    currentProgress = targetProgress;
+                }
+
+                const p = currentProgress;
+
+                // --- 提示箭頭淡出 ---
+                scrollCue.style.opacity = clamp(1 - p * 12, 0, 1);
+
+                // --- 第一層：海浪上下滑開 (0.00 ~ 0.28) ---
+                // 保持浪層內部的 SMIL 路徑變形與 CSS 波動動畫，僅驅動外層群組垂直位移
+                const waveOpenT = easeInOutCubic(getRangeProgress(p, 0.0, 0.28));
+                // 上半部海浪向上滑動 330px（在 SVG 1080 座標系中剛好保留青綠波浪下緣在頂部）
+                const topSlideY = -330 * waveOpenT;
+                // 下半部海浪向下滑動 360px（保留深藍海浪層在底部）
+                const bottomSlideY = 360 * waveOpenT;
+
+                topWaves.style.setProperty('--slide-y', `${topSlideY.toFixed(2)}px`);
+                bottomWaves.style.setProperty('--slide-y', `${bottomSlideY.toFixed(2)}px`);
+
+                // --- 第一層：黃色蝴蝶魚浮現 (0.10 ~ 0.30) ---
+                const fishT = easeOutCubic(getRangeProgress(p, 0.10, 0.30));
+                const fishTranslateY = (1 - fishT) * 65;
+                const fishTranslateX = (1 - fishT) * -45;
+                const fishScale = 0.88 + 0.12 * fishT;
+                fishContainer.style.opacity = fishT.toFixed(3);
+                fishContainer.style.transform = `translate3d(${fishTranslateX.toFixed(1)}px, ${fishTranslateY.toFixed(1)}px, 0) scale(${fishScale.toFixed(3)})`;
+
+                // --- 第二層(A)：「黃色蝴蝶魚」標題由下淡入浮現 (0.26 ~ 0.42) ---
+                const titleInT = easeOutCubic(getRangeProgress(p, 0.26, 0.42));
+                const titleY = (1 - titleInT) * 45;
+                titleLayer.style.opacity = titleInT.toFixed(3);
+                titleLayer.style.transform = `translate3d(0, ${titleY.toFixed(1)}px, 0)`;
+
+                // --- 第二層(B)：第一段文案由下淡入 (0.42 ~ 0.52)，停留後淡出 (0.64 ~ 0.74) ---
+                const p1In = easeOutCubic(getRangeProgress(p, 0.42, 0.52));
+                const p1Out = easeInOutCubic(getRangeProgress(p, 0.64, 0.74));
+                const p1Opacity = p1In * (1 - p1Out);
+                const p1Y = (1 - p1In) * 40 - p1Out * 35;
+                paragraph1.style.opacity = p1Opacity.toFixed(3);
+                paragraph1.style.transform = `translate3d(0, ${p1Y.toFixed(1)}px, 0)`;
+
+                // --- 第三層(C)：第二段文案由下淡入 (0.74 ~ 0.85)，並保持清晰顯示 ---
+                const p2In = easeOutCubic(getRangeProgress(p, 0.74, 0.85));
+                const p2Y = (1 - p2In) * 40;
+                paragraph2.style.opacity = p2In.toFixed(3);
+                paragraph2.style.transform = `translate3d(0, ${p2Y.toFixed(1)}px, 0)`;
+
+                // --- 更新右側進度指示點 ---
+                const activeStage = p < 0.24 ? 0 : p < 0.44 ? 1 : p < 0.72 ? 2 : 3;
+                dots.forEach((dot, idx) => {
+                    if (idx === activeStage) {
+                        dot.classList.remove('bg-white/40');
+                        dot.classList.add('bg-white', 'scale-125');
+                    } else {
+                        dot.classList.remove('bg-white', 'scale-125');
+                        dot.classList.add('bg-white/40');
+                    }
+                });
+
+                requestAnimationFrame(renderLoop);
+            }
+
+            // 點擊右側指示點平滑跳轉
+            dots.forEach((dot) => {
+                dot.addEventListener('click', () => {
+                    const ratio = parseFloat(dot.getAttribute('data-target'));
+                    const maxScroll = scrollTrack.offsetHeight - window.innerHeight;
+                    window.scrollTo({
+                        top: maxScroll * ratio,
+                        behavior: 'smooth'
+                    });
+                });
+            });
+
+            window.addEventListener('scroll', updateTargetProgress, { passive: true });
+            window.addEventListener('resize', updateTargetProgress, { passive: true });
+
+            updateTargetProgress();
+            renderLoop();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initBubbles();
+            initScrollTimeline();
+        });
+    </script>
+</body>
+</html>
