@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>海浪波動與黃色蝴蝶魚 - 滾動敘事網頁</title>
+    <!-- 引入 Tailwind CSS 與 Google Fonts 思源宋體/黑體以呈現優雅排版 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        /* =========================================
+           單頁固定舞台 + 滾動軸時間軸驅動架構
+           ========================================= */
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            background-color: #2da4b2; /* 中間主舞台背景色：湖水青綠 */
+            font-family: 'Noto Sans TC', sans-serif;
+            overflow-x: hidden;
+        }
+
+        /* 滾動軌道：提供 400vh 的垂直滾動距離驅動時間軸 */
+        .scroll-track {
+            position: relative;
+            width: 100%;
+            height: 420vh;
+        }
+
+        /* 固定舞台：永遠貼合視窗，所有動態皆在此發生 */
+        .sticky-stage {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #2da4b2;
+        }
+
+        /* SVG 滿版設定 */
+        .ocean-svg {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            z-index: 1;
+        }
+
+        /* =========================================
+           海浪上下滑開與持續波動動畫
+           使用 CSS 變數 --slide-y 控制滾動滑開位移，與內部波動動畫分離互不干擾
+           ========================================= */
+        .wave-slide-wrapper {
+            transform: translateY(var(--slide-y, 0px));
+            will-change: transform;
+        }
+
+        .wave-layer {
+            transform-origin: center center;
+            will-change: transform;
+        }
+
+        .wave-1 { animation: waveFloat1 7s ease-in-out infinite alternate; }
+        .wave-2 { animation: waveFloat2 8.5s ease-in-out infinite alternate -1.5s; }
+        .wave-3 { animation: waveFloat1 6.5s ease-in-out infinite alternate -3s; }
+        .wave-4 { animation: waveFloat2 9s ease-in-out infinite alternate -0.8s; }
+        .wave-5 { animation: waveFloat1 7.8s ease-in-out infinite alternate -4.2s; }
+        .wave-6 { animation: waveFloat2 6.8s ease-in-out infinite alternate -2.1s; }
+        .wave-7 { animation: waveFloat1 8.2s ease-in-out infinite alternate -5s; }
+
+        @keyframes waveFloat1 {
+            0% { transform: scaleX(1.06) translate(0px, -12px); }
+            50% { transform: scaleX(1.08) translate(-18px, 8px); }
+            100% { transform: scaleX(1.06) translate(15px, -10px); }
+        }
+
+        @keyframes waveFloat2 {
+            0% { transform: scaleX(1.06) translate(12px, 10px); }
+            50% { transform: scaleX(1.08) translate(0px, -14px); }
+            100% { transform: scaleX(1.06) translate(-16px, 12px); }
+        }
+
+        /* =========================================
+           SVG 泡泡樣式與浮現上升動畫
+           ========================================= */
+        .bubble-group {
+            will-change: transform, opacity;
+            animation: bubbleRise var(--duration, 10s) ease-in-out infinite;
+            animation-delay: var(--delay, 0s);
+            opacity: 0;
+        }
+
+        .bubble-circle {
+            fill: rgba(255, 255, 255, var(--fill-opacity, 0.25));
+            stroke: rgba(255, 255, 255, var(--stroke-opacity, 0.55));
+            stroke-width: 1.5;
+        }
+
+        .bubble-highlight {
+            fill: rgba(255, 255, 255, 0.65);
+        }
+
+        @keyframes bubbleRise {
+            0% { transform: translate(0px, 0px) scale(0.7); opacity: 0; }
+            15% { opacity: 1; }
+            35% { transform: translate(var(--sway-1, 18px), -30vh) scale(0.95); }
+            70% { transform: translate(var(--sway-2, -22px), -70vh) scale(1.05); opacity: 0.9; }
+            100% { transform: translate(var(--sway-3, 12px), -110vh) scale(1.1); opacity: 0; }
+        }
+
+        /* =========================================
+           黃色蝴蝶魚圖層與自然游動呼吸動畫
+           ========================================= */
+        .fish-stage-container {
+            position: absolute;
+            z-index: 10;
+            pointer-events: none;
+            will-change: transform, opacity;
+            opacity: 0;
+        }
+
+        .fish-swim-motion {
+            animation: fishHover 4.5s ease-in-out infinite alternate;
+            transform-origin: center center;
+        }
+
+        @keyframes fishHover {
+            0% { transform: translateY(-8px) rotate(-1.5deg); }
+            50% { transform: translateY(6px) rotate(1deg); }
+            100% { transform: translateY(-4px) rotate(-0.5deg); }
+        }
+
+        /* =========================================
+           文案與標題排版樣式
+           ========================================= */
+        .story-title {
+            font-family: 'Noto Serif TC', serif;
+            font-weight: 900;
+            letter-spacing: 0.08em;
+            text-shadow: 0 4px 18px rgba(10, 65, 80, 0.35);
+        }
+
+        .story-card {
+            will-change: transform, opacity;
+            opacity: 0;
+        }
+
+        .story-text {
+            text-shadow: 0 2px 10px rgba(8, 52, 65, 0.45);
+            line-height: 1.95;
+        }
+
+        /* 初始向下滾動提示指示器 */
+        .scroll-cue {
+            animation: cueBounce 2s infinite;
+        }
+        @keyframes cueBounce {
+            0%, 100% { transform: translate(-50%, 0); }
+            50% { transform: translate(-50%, 10px); }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 滾動時間軸軌道 -->
+    <div class="scroll-track" id="scroll-track">
+        <!-- 單頁固定舞台 -->
+        <main class="sticky-stage" id="sticky-stage">
+
+            <!-- 1. 多層次海洋波浪與泡泡 SVG 舞台 -->
+            <svg class="ocean-svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+                <!-- 中央主舞台底色：湖水青綠 (#2da4b2)，當上下浪層滑開後露出此區域 -->
+                <rect width="1920" height="1080" fill="#2da4b2" />
+
+                <!-- 上半部浪層群組（滾動時向上滑開，保留薄荷綠藍下緣在畫面頂部） -->
+                <g id="top-waves-group" class="wave-slide-wrapper">
+                    <!-- 頂部天空淺藍延伸背景，避免下滑時頂部露空 -->
+                    <rect x="-100" y="-400" width="2120" height="720" fill="#c3e3ec" />
+                    <!-- 第 1 層海浪：淺天藍 -->
+                    <path class="wave-layer wave-1" fill="#89cde9" d="M-100,40 Q960,210 2020,60 L2020,380 L-100,380 Z" />
+                    <!-- 第 2 層海浪：薄荷綠藍（上下雙弧線，滑開後下緣成為頂部裝飾波浪） -->
+                    <path class="wave-layer wave-2" fill="#63bfb2" d="M-100,250 Q450,280 1150,190 T2020,160 L2020,360 Q1450,410 920,340 T-100,380 Z" />
+                </g>
+
+                <!-- 泡泡圖層：位於主舞台水中，始終持續浮現 -->
+                <g id="bubbles-layer"></g>
+
+                <!-- 下半部浪層群組（滾動時向下滑開，保留深藍浪層在畫面底部） -->
+                <g id="bottom-waves-group" class="wave-slide-wrapper">
+                    <!-- 第 4 層海浪：海洋中藍 -->
+                    <path class="wave-layer wave-4" fill="#217cc0" d="M-100,560 Q780,450 1550,550 T2020,600 L2020,1250 L-100,1250 Z" />
+                    <!-- 第 5 層海浪：漸層深海藍 -->
+                    <path class="wave-layer wave-5" fill="#176cb3" d="M-100,670 Q680,700 1380,640 T2020,650 L2020,1250 L-100,1250 Z" />
+                    <!-- 第 6 層海浪：深邃湛藍 -->
+                    <path class="wave-layer wave-6" fill="#0d4a9a" d="M-100,780 Q860,670 1650,760 T2020,790 L2020,1250 L-100,1250 Z" />
+                    <!-- 第 7 層海浪：最深海底靛藍 -->
+                    <path class="wave-layer wave-7" fill="#1b2b74" d="M-100,860 Q960,990 2020,910 L2020,1300 L-100,1300 Z" />
+                </g>
+            </svg>
+
+            <!-- 2. 黃色蝴蝶魚 SVG 角色容器（對齊參考圖左下方位置） -->
+            <div id="fish-container" class="fish-stage-container left-[4%] sm:left-[10%] md:left-[12%] bottom-[13%] sm:bottom-[15%] w-[68vw] sm:w-[44vw] md:w-[36vw] max-w-[540px]">
+                <div class="fish-swim-motion">
+                    <!-- 直接採用您提供的 butterflyfish.svg 檔案 -->
+                    <img src="butterflyfish.svg" 
+                         alt="黃色蝴蝶魚" 
+                         class="w-full h-auto drop-shadow-[0_16px_24px_rgba(12,68,82,0.28)] select-none"
+                         onerror="this.onerror=null; this.src='https://placehold.co/600x480/2da4b2/ffffff?text=butterflyfish.svg';" />
+                </div>
+            </div>
+
+            <!-- 3. 故事文字舞台（標題 + 兩段文案依序淡入淡出） -->
+            <div class="relative z-20 w-full h-full pointer-events-none flex flex-col justify-start md:justify-center">
+                
+                <!-- 標題：「黃色蝴蝶魚」（對齊參考圖右上至中右位置） -->
+                <div id="title-layer" class="story-card absolute top-[18%] sm:top-[22%] left-1/2 md:left-[47%] -translate-x-1/2 md:translate-x-0 w-max">
+                    <h1 class="story-title text-white text-4xl sm:text-5xl md:text-6xl lg:text-[4.25rem]">
+                        黃色蝴蝶魚
+                    </h1>
+                </div>
+
+                <!-- 文案容器：位於標題下方，手機版置中、桌面版與標題左對齊 -->
+                <div class="absolute top-[31%] sm:top-[36%] left-1/2 md:left-[47%] -translate-x-1/2 md:translate-x-0 w-[88vw] sm:w-[72vw] md:w-[45vw] max-w-[600px]">
+                    
+                    <!-- 第一段文案 -->
+                    <div id="paragraph-1" class="story-card absolute top-0 left-0 w-full">
+                        <p class="story-text text-white/95 text-base sm:text-lg md:text-xl font-medium tracking-wide">
+                            本魚體圓形，全身金黃色，鰓蓋有一大紫斑，<br class="hidden sm:inline">
+                            體側有12條以上之紅色垂直紋，尾鰭邊緣為褐色。<br class="hidden sm:inline">
+                            體長可達23公分。
+                        </p>
+                        <p class="story-text text-amber-100 text-base sm:text-lg md:text-xl font-bold tracking-wide mt-5">
+                            黃色蝴蝶魚是少數幾種擁有長期配偶關係的魚類之一。
+                        </p>
+                    </div>
+
+                    <!-- 第二段文案 -->
+                    <div id="paragraph-2" class="story-card absolute top-0 left-0 w-full">
+                        <p class="story-text text-white/95 text-base sm:text-lg md:text-xl font-medium tracking-wide">
+                            黃色蝴蝶魚常見於珊瑚生長茂盛的區域。它們經常成對或小群活動，它們以硬珊瑚和底棲無脊椎動物為食。
+                        </p>
+                        <p class="story-text text-white/95 text-base sm:text-lg md:text-xl font-medium tracking-wide mt-5">
+                            藍頰蝴蝶魚是卵生魚類，產卵時會結成對。產卵通常在白天進行，魚兒在夜間上浮並活躍。
+                        </p>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- 初始狀態底部的「向下滾動探索」提示 -->
+            <div id="scroll-cue" class="scroll-cue fixed bottom-7 left-1/2 z-30 flex flex-col items-center pointer-events-none transition-opacity duration-300">
+                <span class="text-white/90 text-xs sm:text-sm tracking-[0.25em] font-medium mb-2 drop-shadow">向下滾動探索深海</span>
+                <svg class="w-5 h-5 text-white/90 drop-shadow" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+            </div>
+
+            <!-- 右側極簡滾動進度指示點（視覺回饋） -->
+            <div class="fixed right-4 sm:right-6 top-1/2 -translate-y-1/2 z-30 flex flex-col gap-3 pointer-events-none">
+                <span id="dot-0" class="w-2 h-2 rounded-full bg-white transition-all duration-300 scale-125"></span>
+                <span id="dot-1" class="w-2 h-2 rounded-full bg-white/40 transition-all duration-300"></span>
+                <span id="dot-2" class="w-2 h-2 rounded-full bg-white/40 transition-all duration-300"></span>
+                <span id="dot-3" class="w-2 h-2 rounded-full bg-white/40 transition-all duration-300"></span>
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        /**
+         * 工具函式：將數值限制在 [min, max] 之間並做線性插值與緩動計算
+         */
+        function clamp(val, min = 0, max = 1) {
+            return Math.min(max, Math.max(min, val));
+        }
+
+        function getRangeProgress(progress, start, end) {
+            return clamp((progress - start) / (end - start), 0, 1);
+        }
+
+        // 平滑緩動函式 (EaseOutCubic)
+        function easeOutCubic(t) {
+            return 1 - Math.pow(1 - t, 3);
+        }
+
+        // 平滑雙向緩動 (EaseInOutCubic)
+        function easeInOutCubic(t) {
+            return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        }
+
+        /**
+         * 1. 初始化 SVG 氣泡
+         */
+        function initBubbles() {
+            const bubblesLayer = document.getElementById('bubbles-layer');
+            const svgNS = 'http://www.w3.org/2000/svg';
+            const bubbleCount = 28;
+
+            for (let i = 0; i < bubbleCount; i++) {
+                const radius = Math.floor(Math.random() * 26) + 6;
+                const cx = Math.floor(Math.random() * 1820) + 50;
+                const cy = Math.floor(Math.random() * 300) + 850;
+                const duration = (Math.random() * 10 + 8).toFixed(2);
+                const delay = -(Math.random() * 18).toFixed(2);
+                const sway1 = Math.floor((Math.random() - 0.5) * 70);
+                const sway2 = Math.floor((Math.random() - 0.5) * 90);
+                const sway3 = Math.floor((Math.random() - 0.5) * 60);
+                const fillOpacity = (Math.random() * 0.22 + 0.12).toFixed(2);
+                const strokeOpacity = (Math.random() * 0.35 + 0.35).toFixed(2);
+
+                const group = document.createElementNS(svgNS, 'g');
+                group.classList.add('bubble-group');
+                group.style.setProperty('--duration', `${duration}s`);
+                group.style.setProperty('--delay', `${delay}s`);
+                group.style.setProperty('--sway-1', `${sway1}px`);
+                group.style.setProperty('--sway-2', `${sway2}px`);
+                group.style.setProperty('--sway-3', `${sway3}px`);
+                group.style.setProperty('--fill-opacity', fillOpacity);
+                group.style.setProperty('--stroke-opacity', strokeOpacity);
+
+                const circle = document.createElementNS(svgNS, 'circle');
+                circle.classList.add('bubble-circle');
+                circle.setAttribute('cx', cx);
+                circle.setAttribute('cy', cy);
+                circle.setAttribute('r', radius);
+                group.appendChild(circle);
+
+                if (radius > 12) {
+                    const highlight = document.createElementNS(svgNS, 'circle');
+                    highlight.classList.add('bubble-highlight');
+                    highlight.setAttribute('cx', cx - radius * 0.32);
+                    highlight.setAttribute('cy', cy - radius * 0.32);
+                    highlight.setAttribute('r', Math.max(1.8, radius * 0.16));
+                    group.appendChild(highlight);
+                }
+
+                bubblesLayer.appendChild(group);
+            }
+        }
+
+        /**
+         * 2. 滾動軸時間軸驅動引擎 (Scroll-Driven Timeline)
+         * 將總滾動進度 progress (0.0 ~ 1.0) 分配給各個敘事階段：
+         * - 0.00 ~ 0.28 : 第一層 - 海浪上下滑開，露出湖水青綠舞台，並浮現黃色蝴蝶魚
+         * - 0.25 ~ 0.42 : 第二層(A) - 「黃色蝴蝶魚」標題由下淡入浮現（並持續保留至結尾）
+         * - 0.42 ~ 0.72 : 第二層(B) - 第一段文案由下淡入，停留閱讀後向上淡出
+         * - 0.72 ~ 0.98 : 第二層(C) - 第二段文案由下淡入，停留閱讀（接近 1.0 時微幅上移保持完整呈現）
+         */
+        function initScrollTimeline() {
+            const scrollTrack = document.getElementById('scroll-track');
+            const topWaves = document.getElementById('top-waves-group');
+            const bottomWaves = document.getElementById('bottom-waves-group');
+            const fishContainer = document.getElementById('fish-container');
+            const titleLayer = document.getElementById('title-layer');
+            const paragraph1 = document.getElementById('paragraph-1');
+            const paragraph2 = document.getElementById('paragraph-2');
+            const scrollCue = document.getElementById('scroll-cue');
+            const dots = [
+                document.getElementById('dot-0'),
+                document.getElementById('dot-1'),
+                document.getElementById('dot-2'),
+                document.getElementById('dot-3')
+            ];
+
+            let currentProgress = 0;
+            let targetProgress = 0;
+
+            // 監聽視窗滾動計算目標進度 (0 ~ 1)
+            function updateTargetProgress() {
+                const maxScroll = scrollTrack.offsetHeight - window.innerHeight;
+                if (maxScroll <= 0) {
+                    targetProgress = 0;
+                    return;
+                }
+                targetProgress = clamp(window.scrollY / maxScroll, 0, 1);
+            }
+
+            // 透過 requestAnimationFrame 進行阻尼平滑插值 (Lerp)，讓滾動體驗如絲般順滑
+            function renderLoop() {
+                currentProgress += (targetProgress - currentProgress) * 0.1;
+
+                // 避免極小浮點數運算
+                if (Math.abs(targetProgress - currentProgress) < 0.0001) {
+                    currentProgress = targetProgress;
+                }
+
+                const p = currentProgress;
+
+                // --- 提示箭頭淡出 ---
+                scrollCue.style.opacity = clamp(1 - p * 12, 0, 1);
+
+                // --- 第一層：海浪上下滑開 (0.00 ~ 0.28) ---
+                // 保持浪層內部的 CSS 波動動畫，僅驅動外層群組的垂直位移
+                const waveOpenT = easeInOutCubic(getRangeProgress(p, 0.0, 0.28));
+                // 上半部海浪向上滑動 265px（在 SVG 1080 座標系中剛好保留薄荷綠藍下緣在頂部）
+                const topSlideY = -265 * waveOpenT;
+                // 下半部海浪向下滑動 330px（保留深藍海浪層在底部，還原參考圖構圖）
+                const bottomSlideY = 330 * waveOpenT;
+
+                topWaves.style.setProperty('--slide-y', `${topSlideY.toFixed(2)}px`);
+                bottomWaves.style.setProperty('--slide-y', `${bottomSlideY.toFixed(2)}px`);
+
+                // --- 第一層：黃色蝴蝶魚浮現 (0.10 ~ 0.30) ---
+                const fishT = easeOutCubic(getRangeProgress(p, 0.10, 0.30));
+                const fishTranslateY = (1 - fishT) * 65;
+                const fishTranslateX = (1 - fishT) * -45;
+                const fishScale = 0.88 + 0.12 * fishT;
+                fishContainer.style.opacity = fishT.toFixed(3);
+                fishContainer.style.transform = `translate3d(${fishTranslateX.toFixed(1)}px, ${fishTranslateY.toFixed(1)}px, 0) scale(${fishScale.toFixed(3)})`;
+
+                // --- 第二層(A)：「黃色蝴蝶魚」標題由下淡入浮現 (0.26 ~ 0.42) ---
+                const titleInT = easeOutCubic(getRangeProgress(p, 0.26, 0.42));
+                const titleY = (1 - titleInT) * 45;
+                titleLayer.style.opacity = titleInT.toFixed(3);
+                titleLayer.style.transform = `translate3d(0, ${titleY.toFixed(1)}px, 0)`;
+
+                // --- 第二層(B)：第一段文案由下淡入 (0.42 ~ 0.52)，停留後淡出 (0.64 ~ 0.74) ---
+                const p1In = easeOutCubic(getRangeProgress(p, 0.42, 0.52));
+                const p1Out = easeInOutCubic(getRangeProgress(p, 0.64, 0.74));
+                const p1Opacity = p1In * (1 - p1Out);
+                const p1Y = (1 - p1In) * 40 - p1Out * 35;
+                paragraph1.style.opacity = p1Opacity.toFixed(3);
+                paragraph1.style.transform = `translate3d(0, ${p1Y.toFixed(1)}px, 0)`;
+
+                // --- 第二層(C)：第二段文案由下淡入 (0.74 ~ 0.85)，並保持清晰顯示 ---
+                const p2In = easeOutCubic(getRangeProgress(p, 0.74, 0.85));
+                const p2Y = (1 - p2In) * 40;
+                paragraph2.style.opacity = p2In.toFixed(3);
+                paragraph2.style.transform = `translate3d(0, ${p2Y.toFixed(1)}px, 0)`;
+
+                // --- 更新右側進度指示點 ---
+                const activeStage = p < 0.24 ? 0 : p < 0.44 ? 1 : p < 0.72 ? 2 : 3;
+                dots.forEach((dot, idx) => {
+                    if (idx === activeStage) {
+                        dot.classList.remove('bg-white/40');
+                        dot.classList.add('bg-white', 'scale-125');
+                    } else {
+                        dot.classList.remove('bg-white', 'scale-125');
+                        dot.classList.add('bg-white/40');
+                    }
+                });
+
+                requestAnimationFrame(renderLoop);
+            }
+
+            window.addEventListener('scroll', updateTargetProgress, { passive: true });
+            window.addEventListener('resize', updateTargetProgress, { passive: true });
+
+            updateTargetProgress();
+            renderLoop();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initBubbles();
+            initScrollTimeline();
+        });
+    </script>
+</body>
+</html>
